@@ -1,8 +1,10 @@
 <?php declare(strict_types=1);
-namespace Gratis\CDN\CLI;
+namespace Juslintek\CDN\CLI;
 
-use Gratis\CDN\AssetRewriter;
-use Gratis\CDN\PurgeManager;
+use Juslintek\CDN\AssetRewriter;
+use Juslintek\CDN\PurgeManager;
+
+defined('ABSPATH') || exit;
 
 final class CDNCommand {
 
@@ -17,8 +19,12 @@ final class CDNCommand {
      */
     public function setup($args, $assoc_args): void {
         unset($assoc_args);
-        update_option('gratis_cdn_url', rtrim($args[0], '/'));
-        \WP_CLI::success("CDN configured: {$args[0]}");
+        $url = esc_url_raw(rtrim((string) ($args[0] ?? ''), '/'), ['http', 'https']);
+        if ('' === $url) {
+            \WP_CLI::error('Invalid CDN URL.');
+        }
+        update_option('juslintek_cdn_url', $url);
+        \WP_CLI::success("CDN configured: {$url}");
         \WP_CLI::log('All static assets will be served from this domain.');
     }
 
@@ -32,8 +38,8 @@ final class CDNCommand {
         $stats = AssetRewriter::getStats();
         \WP_CLI::log("CDN URL: {$stats['cdn_url']}");
         \WP_CLI::log("Upload files: {$stats['files']} ({$stats['size_mb']} MB)");
-        \WP_CLI::log('Fingerprinting: ' . (get_option('gratis_cdn_fingerprint', true) ? 'enabled' : 'disabled'));
-        \WP_CLI::log('Purge provider: ' . get_option('gratis_cdn_provider', 'none'));
+        \WP_CLI::log('Fingerprinting: ' . (get_option('juslintek_cdn_fingerprint', true) ? 'enabled' : 'disabled'));
+        \WP_CLI::log('Purge provider: ' . get_option('juslintek_cdn_provider', 'none'));
     }
 
     /**
@@ -58,7 +64,7 @@ final class CDNCommand {
      */
     public function disable($args, $assoc_args): void {
         unset($args, $assoc_args);
-        delete_option('gratis_cdn_url');
+        delete_option('juslintek_cdn_url');
         \WP_CLI::success('CDN disabled. Assets served from origin.');
     }
 }

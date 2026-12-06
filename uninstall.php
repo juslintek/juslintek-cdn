@@ -1,14 +1,21 @@
 <?php
 /**
- * Uninstall gratis-cdn.
+ * Uninstall juslintek-cdn.
  *
- * Removes all plugin data: options, custom tables, and scheduled events.
+ * Removes all plugin options cleanly on SQLite and MySQL.
  */
 
-defined('WP_UNINSTALL_PLUGIN') || exit;
+defined( 'ABSPATH' ) || exit;
+defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 global $wpdb;
 
-// Remove plugin options.
+// Remove plugin options (current and legacy prefixes).
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-$wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", 'gratis_cdn_%'));
+$wpdb->query(
+    $wpdb->prepare(
+        "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s ESCAPE '!' OR option_name LIKE %s ESCAPE '!'",
+        'juslintek!_cdn!_%',
+        'gratis!_cdn!_%'
+    )
+);

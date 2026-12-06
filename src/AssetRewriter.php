@@ -1,10 +1,12 @@
 <?php declare(strict_types=1);
-namespace Gratis\CDN;
+namespace Juslintek\CDN;
+
+defined('ABSPATH') || exit;
 
 final class AssetRewriter {
 
     public static function init(): void {
-        $cdnUrl = get_option('gratis_cdn_url');
+        $cdnUrl = get_option('juslintek_cdn_url');
         if (!$cdnUrl) return;
 
         // Rewrite static assets to CDN domain
@@ -14,7 +16,7 @@ final class AssetRewriter {
         add_filter('the_content', fn($content) => self::rewriteContent($content, $cdnUrl));
 
         // Add fingerprinting (cache-busting via content hash)
-        if (get_option('gratis_cdn_fingerprint', true)) {
+        if (get_option('juslintek_cdn_fingerprint', true)) {
             add_filter('style_loader_src', [__CLASS__, 'fingerprint'], 20);
             add_filter('script_loader_src', [__CLASS__, 'fingerprint'], 20);
         }
@@ -49,7 +51,7 @@ final class AssetRewriter {
 
     public static function preloadHints(): void {
         // Preconnect to CDN domain
-        $cdnUrl = get_option('gratis_cdn_url');
+        $cdnUrl = get_option('juslintek_cdn_url');
         if ($cdnUrl) {
             echo '<link rel="preconnect" href="' . esc_url($cdnUrl) . '" crossorigin>' . "\n";
             echo '<link rel="dns-prefetch" href="' . esc_url($cdnUrl) . '">' . "\n";
@@ -64,6 +66,6 @@ final class AssetRewriter {
             $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($uploadDir['basedir'], \FilesystemIterator::SKIP_DOTS));
             foreach ($it as $f) { $size += $f->getSize(); ++$count; }
         }
-        return ['files' => $count, 'size_mb' => round($size / 1048576, 1), 'cdn_url' => get_option('gratis_cdn_url', 'not configured')];
+        return ['files' => $count, 'size_mb' => round($size / 1048576, 1), 'cdn_url' => get_option('juslintek_cdn_url', 'not configured')];
     }
 }

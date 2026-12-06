@@ -1,5 +1,5 @@
 <?php declare(strict_types=1);
-namespace Gratis\CDN;
+namespace Juslintek\CDN;
 
 defined('ABSPATH') || exit;
 /**
@@ -7,21 +7,21 @@ defined('ABSPATH') || exit;
  *
  * Supports one-click "purge everything" against the common edge CDNs
  * (Cloudflare, BunnyCDN, KeyCDN) plus a generic webhook for anything else.
- * Also exposes an authenticated REST endpoint so other Gratis plugins
+ * Also exposes an authenticated REST endpoint so other Juslintek plugins
  * (and external automations) can trigger a purge, and bridges the
- * suite-wide `gratis_cache_purge_all` action so clearing the page cache
+ * suite-wide `juslintek_cache_purge_all` action so clearing the page cache
  * also flushes the edge.
  */
 final class PurgeManager {
 
-    public const REST_NAMESPACE = 'gratis-cdn/v1';
+    public const REST_NAMESPACE = 'juslintek-cdn/v1';
 
     public static function init(): void {
         // When the page cache is purged suite-wide, flush the CDN edge too.
-        add_action('gratis_cache_purge_all', [__CLASS__, 'purgeAll']);
+        add_action('juslintek_cache_purge_all', [__CLASS__, 'purgeAll']);
 
         // Manual purge from the settings screen.
-        add_action('admin_post_gratis_cdn_purge', [__CLASS__, 'handlePurgeAction']);
+        add_action('admin_post_juslintek_cdn_purge', [__CLASS__, 'handlePurgeAction']);
 
         add_action('rest_api_init', [__CLASS__, 'registerRoutes']);
     }
@@ -47,7 +47,7 @@ final class PurgeManager {
             return true;
         }
         $key    = (string) $request->get_header('X-CDN-Purge-Key');
-        $stored = (string) get_option('gratis_cdn_purge_key', '');
+        $stored = (string) get_option('juslintek_cdn_purge_key', '');
         return '' !== $stored && '' !== $key && hash_equals($stored, $key);
     }
 
@@ -63,20 +63,20 @@ final class PurgeManager {
     /** Handle the admin-post purge button (nonce + capability gated). */
     public static function handlePurgeAction(): void {
         if (!current_user_can('manage_options')) {
-            wp_die(esc_html__('Insufficient permissions.', 'gratis-cdn'));
+            wp_die(esc_html__('Insufficient permissions.', 'juslintek-cdn'));
         }
-        check_admin_referer('gratis_cdn_purge');
+        check_admin_referer('juslintek_cdn_purge');
 
         $result = self::purgeAll();
         $flag   = $result['success'] ? 'purged' : 'purge_failed';
 
-        wp_safe_redirect(add_query_arg('gratis_cdn_msg', $flag, wp_get_referer() ?: admin_url('options-general.php?page=gratis-cdn')));
+        wp_safe_redirect(add_query_arg('juslintek_cdn_msg', $flag, wp_get_referer() ?: admin_url('options-general.php?page=juslintek-cdn')));
         exit;
     }
 
     /** Purge the entire CDN cache for the configured provider. */
     public static function purgeAll(): array {
-        $provider = (string) get_option('gratis_cdn_provider', 'none');
+        $provider = (string) get_option('juslintek_cdn_provider', 'none');
 
         $result = match ($provider) {
             'cloudflare' => self::purgeCloudflare(true),
@@ -91,13 +91,13 @@ final class PurgeManager {
          *
          * @param array $result Purge result payload.
          */
-        do_action('gratis_cdn_purged', $result);
+        do_action('juslintek_cdn_purged', $result);
         return $result;
     }
 
     /** Purge a specific list of URLs (falls back to full purge when unsupported). */
     public static function purgeUrls(array $urls): array {
-        $provider = (string) get_option('gratis_cdn_provider', 'none');
+        $provider = (string) get_option('juslintek_cdn_provider', 'none');
 
         return match ($provider) {
             'cloudflare' => self::purgeCloudflare(false, $urls),
@@ -109,16 +109,17 @@ final class PurgeManager {
     }
 
     private static function purgeCloudflare(bool $everything, array $urls = []): array {
-        $zone  = (string) get_option('gratis_cdn_cf_zone', '');
-        $token = (string) get_option('gratis_cdn_cf_token', '');
+        $zone  = (string) get_option('juslintek_cdn_cf_zone', '');
+        $token = (string) get_option('juslintek_cdn_cf_token', '');
         if ('' === $zone || '' === $token) {
             return ['success' => false, 'provider' => 'cloudflare', 'error' => 'Missing Cloudflare zone ID or API token.'];
         }
 
-        $body = $everything || empty($urls) ? ['purge_everything' => true] : ['files' => array_values($urls)];
+        $body     = $everything || empty($urls) ? ['purge_everything' => true] : ['files' => array_values($urls)];
+        $endpoint = esc_url_raw('https://api.cloudflare.com/client/v4/zones/' . rawurlencode($zone) . '/purge_cache', ['https']);
 
-        $response = wp_remote_post(
-            'https://api.cloudflare.com/client/v4/zones/' . rawurlencode($zone) . '/purge_cache',
+        $response = wp_safe_remote_post(
+            $endpoint,
             [
                 'headers' => [
                     'Authorization' => 'Bearer ' . $token,
@@ -133,14 +134,16 @@ final class PurgeManager {
     }
 
     private static function purgeBunny(): array {
-        $zone = (string) get_option('gratis_cdn_bunny_zone', '');
-        $key  = (string) get_option('gratis_cdn_bunny_key', '');
+        $zone = (string) get_option('juslintek_cdn_bunny_zone', '');
+        $key  = (string) get_option('juslintek_cdn_bunny_key', '');
         if ('' === $zone || '' === $key) {
             return ['success' => false, 'provider' => 'bunny', 'error' => 'Missing BunnyCDN pull zone ID or API key.'];
         }
 
-        $response = wp_remote_post(
-            'https://api.bunny.net/pullzone/' . rawurlencode($zone) . '/purgeCache',
+        $endpoint = esc_url_raw('https://api.bunny.net/pullzone/' . rawurlencode($zone) . '/purgeCache', ['https']);
+
+        $response = wp_safe_remote_post(
+            $endpoint,
             [
                 'headers' => [
                     'AccessKey' => $key,
@@ -154,14 +157,16 @@ final class PurgeManager {
     }
 
     private static function purgeKeyCDN(): array {
-        $zone = (string) get_option('gratis_cdn_keycdn_zone', '');
-        $key  = (string) get_option('gratis_cdn_keycdn_key', '');
+        $zone = (string) get_option('juslintek_cdn_keycdn_zone', '');
+        $key  = (string) get_option('juslintek_cdn_keycdn_key', '');
         if ('' === $zone || '' === $key) {
             return ['success' => false, 'provider' => 'keycdn', 'error' => 'Missing KeyCDN zone ID or API key.'];
         }
 
-        $response = wp_remote_get(
-            'https://api.keycdn.com/zones/purge/' . rawurlencode($zone) . '.json',
+        $endpoint = esc_url_raw('https://api.keycdn.com/zones/purge/' . rawurlencode($zone) . '.json', ['https']);
+
+        $response = wp_safe_remote_get(
+            $endpoint,
             [
                 'headers' => ['Authorization' => 'Basic ' . base64_encode($key . ':')], // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- HTTP Basic auth credential transport, not obfuscation.
                 'timeout' => 15,
@@ -172,12 +177,12 @@ final class PurgeManager {
     }
 
     private static function purgeWebhook(array $urls): array {
-        $endpoint = (string) get_option('gratis_cdn_webhook_url', '');
-        if ('' === $endpoint) {
-            return ['success' => false, 'provider' => 'webhook', 'error' => 'No purge webhook URL configured.'];
+        $endpoint = esc_url_raw((string) get_option('juslintek_cdn_webhook_url', ''), ['http', 'https']);
+        if ('' === $endpoint || !wp_http_validate_url($endpoint)) {
+            return ['success' => false, 'provider' => 'webhook', 'error' => 'Invalid or missing purge webhook URL.'];
         }
 
-        $response = wp_remote_post(
+        $response = wp_safe_remote_post(
             $endpoint,
             [
                 'headers' => ['Content-Type' => 'application/json'],
